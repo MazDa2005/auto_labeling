@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Проверка разметки</title>
+  <link rel="stylesheet" href="/review-assets/review.css">
+  <script type="module" src="/review-assets/review.js"></script>
+</head>
+<body>
+  <header class="topbar"><a href="/review">Авторазметка</a><span>Проверка кадров</span></header>
+  <main>
+    <div class="heading">
+      <div><h1>Проверка разметки</h1><p id="count"></p></div>
+      <label>Проект<select id="projects"></select></label>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
+    <section class="workspace" aria-label="Кадр и детекции">
+      <article class="viewer">
+        <div class="toolbar">
+          <div class="segmented"><button id="review" aria-pressed="true">На проверке</button><button id="clean" aria-pressed="false">Проверенные</button></div>
+          <label><input id="boxes" type="checkbox" checked> Рамки</label>
+          <label><input id="masks" type="checkbox"> Маски</label>
+        </div>
+        <div class="viewport">
+          <p id="empty">Выберите проект</p>
+          <div id="image-stage" hidden>
+            <img id="image" alt="Исходный кадр">
+            <div id="mask-layer" aria-hidden="true"></div>
+            <svg id="overlay" aria-label="Рамки объектов"></svg>
+          </div>
+        </div>
+        <div class="toolbar navigation">
+          <button id="prev" aria-label="Предыдущий кадр">← Назад</button>
+          <span id="position"></span>
+          <button id="next" aria-label="Следующий кадр">Далее →</button>
+        </div>
+      </article>
+      <aside class="inspector">
+        <div class="inspector-heading"><h2>Объекты</h2></div>
+        <div class="editor-tools" id="editor-tools">
+          <label>Класс<select id="class-picker"></select></label>
+          <button id="add">+ Рамка</button>
+          <button id="add-polygon">+ Контур</button>
+          <button id="edit-clean" hidden>Редактировать проверенный кадр</button>
+          <button id="close-polygon" hidden>Замкнуть контур</button>
+          <button id="undo-point" hidden>Убрать точку</button>
+          <button id="cancel-draw" hidden>Отменить рисование</button>
+        </div>
+        <p id="draw-hint" aria-live="polite"></p>
+        <ul id="detections"></ul>
+        <footer><button id="save">Сохранить</button><button id="finish" class="primary">Завершить кадр</button></footer>
+      </aside>
+    </section>
+  </main>
+</body>
+</html>

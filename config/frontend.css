@@ -1,0 +1,21 @@
+:root {
+    --workspace-accent: #35685d;
+}
+[data-testid="stMainBlockContainer"] {
+    max-width: 82rem;
+    padding-top: 3.25rem;
+    padding-bottom: 4rem;
+}
+[data-testid="stSidebarNav"] {
+    border-top: 4px solid var(--workspace-accent);
+    padding-top: 0.65rem;
+}
+[data-testid="stMetric"] {
+    border-radius: 0.75rem;
+}
+[data-testid="stPageLink"] {
+    border-radius: 0.55rem;
+}
+[data-testid="stMainBlockContainer"] h1 {
+    letter-spacing: -0.035em;
+}

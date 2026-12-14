@@ -31,14 +31,14 @@ env.bak/
 /projects/*/video.mp4
 /projects/*/frames/
 
-# Модели 
+# Модели
 /models/
 *.pt
 *.pth
 *.safetensors
 *.bin
 
-# Аннотации и маски 
+# Аннотации и маски
 /ann/
 /annotations/
 /dataset_yolo/
@@ -63,6 +63,14 @@ secrets.yaml
 /doсker/miniconda.sh
 
 runs_new_head/ppe_detection
-runs/ 
+runs/
 *.json
 *.jpg
+/config/classes*.json
+/config/classes*.yaml
+/config/classes*.yml
+/docker/miniconda.sh
+/projects/
+
+/config/classes/*
+!/config/classes/*.example.json

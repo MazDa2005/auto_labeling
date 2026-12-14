@@ -15,11 +15,13 @@ services:
       - /home/iet/iet-share/sam3:/home/iet/iet-share/sam3:ro
       - /home/iet/iet-share/LocateAnything-3B:/home/iet/iet-share/LocateAnything-3B:ro
       - ./projects:/app/projects
+      - ./config/classes:/app/config/classes
     environment:
-      - NVIDIA_VISIBLE_DEVICES=all
-      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      AUTO_LABELING_UI: ${AUTO_LABELING_UI:-streamlit}
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      test: ["CMD", "/opt/conda/envs/sam3/bin/python", "-c", "import os; from urllib.request import urlopen; path = '/health' if os.getenv('AUTO_LABELING_UI') == 'web' else '/_stcore/health'; urlopen('http://localhost:8501' + path, timeout=3).close()"]
       interval: 30s
       timeout: 5s
       retries: 3

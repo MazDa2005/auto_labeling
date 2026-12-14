@@ -1,0 +1,7 @@
+{
+  "classes": [
+    {"index": 0, "name": "person", "color": "#50ad83", "prompts": ["a person", "a worker"]},
+    {"index": 1, "name": "helmet", "color": "#f0bc4d", "prompts": ["a safety helmet", "a construction hard hat"]},
+    {"index": 2, "name": "orange_vest", "color": "#ed8159", "prompts": ["an orange high visibility safety vest", "an orange reflective vest"]}
+  ]
+}
