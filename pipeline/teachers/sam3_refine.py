@@ -15,6 +15,7 @@ import json
 import sys
 from pathlib import Path
 
+from PIL import Image
 import torch
 from ultralytics.models.sam import SAM3SemanticPredictor
 from pipeline.teachers.pipeline_utils import list_images, mask_to_bbox, save_mask_png, iou
@@ -22,6 +23,8 @@ from pipeline.teachers.pipeline_utils import list_images, mask_to_bbox, save_mas
 
 def process_image(predictor, image_path: Path, input_detections: list[dict], masks_dir: str) -> list[dict]:
     predictor.set_image(str(image_path))
+    with Image.open(image_path) as image:
+        width, height = image.size
 
     # 🛡️ КЛЮЧЕВОЕ ИСПРАВЛЕНИЕ: создаём папку для масок этой картинки
     Path(masks_dir).mkdir(parents=True, exist_ok=True)
@@ -33,35 +36,49 @@ def process_image(predictor, image_path: Path, input_detections: list[dict], mas
         mask_area = None
         mask_path = None
         refine_iou = 0.0
-        confidence = det.get("confidence")
+        mask_confidence = None
 
         try:
             results = predictor(bboxes=[bbox])
             result = results[0] if results else None
             if result is not None and result.masks is not None and len(result.masks) > 0:
-                mask = result.masks.data[0].cpu().numpy()
-                candidate = mask_to_bbox(mask)
-                if candidate is not None:
-                    mask_filename = f"det_{i:03d}_{det['class']}.png"
-                    mask_full_path = Path(masks_dir) / mask_filename
-                    save_mask_png(mask, str(mask_full_path))
+                best = None
+                scores = result.boxes.conf if result.boxes is not None else ()
+                for index, tensor in enumerate(result.masks.data):
+                    mask = tensor.cpu().numpy() > 0.5
+                    candidate = mask_to_bbox(mask)
+                    if candidate is None:
+                        continue
+                    mask_height, mask_width = mask.shape
+                    x_scale, y_scale = width / mask_width, height / mask_height
+                    x1, y1, x2, y2 = candidate
+                    candidate = [x1 * x_scale, y1 * y_scale,
+                                 (x2 + 1) * x_scale, (y2 + 1) * y_scale]
+                    overlap = iou(bbox, candidate)
+                    refine_iou = max(refine_iou, overlap)
+                    if overlap < 0.6:
+                        continue
+                    score = float(scores[index]) if index < len(scores) else None
+                    rank = (overlap, score if score is not None else 0.0)
+                    if best is None or rank > best[0]:
+                        best = (rank, mask, candidate, score)
+                if best is not None:
+                    rank, mask, candidate, score = best
+                    mask_full_path = Path(masks_dir) / f"det_{i:03d}.png"
+                    save_mask_png(mask, str(mask_full_path), (width, height))
                     new_bbox = candidate
-                    mask_area = float((mask > 0.5).sum())
+                    mask_area = float(mask.sum()) * width * height / mask.size
                     mask_path = str(mask_full_path)
-                    refine_iou = iou(bbox, new_bbox)
-
-                    if result.boxes is not None and len(result.boxes) > 0:
-                        try:
-                            confidence = float(result.boxes.conf[0])
-                        except (IndexError, AttributeError, TypeError):
-                            pass
+                    refine_iou = rank[0]
+                    mask_confidence = score
         except Exception as e:
             print(f"  [WARN] Ошибка при обработке детекции #{i} ({det['class']}): {e}", file=sys.stderr)
 
         refined.append({
-            "class": det["class"],
+            **det,
             "bbox": new_bbox,
-            "confidence": confidence,
+            "detect_bbox": bbox,
+            "mask_confidence": mask_confidence,
             "source": f"{det.get('source', 'unknown')}+sam3_refine",
             "mask_area": mask_area,
             "mask_path": mask_path,  # Может быть None, если маска не сохранилась
@@ -131,9 +148,9 @@ if __name__ == "__main__":
             fallback_detections = []
             for det in input_detections:
                 fallback_detections.append({
-                    "class": det["class"],
-                    "bbox": det["bbox"],
-                    "confidence": det.get("confidence"),
+                    **det,
+                    "detect_bbox": det["bbox"],
+                    "mask_confidence": None,
                     "source": f"{det.get('source', 'unknown')}+sam3_refine_failed",
                     "mask_path": None,
                     "refine_iou": 0.0,

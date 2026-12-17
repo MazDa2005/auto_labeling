@@ -22,7 +22,7 @@ from backend.workspace_api import router as workspace_router
 from config.classes_schema import load_classes
 from config.paths import (
     PIPELINE_CONFIG, PROJECTS_DIR, ROOT, default_classes_file, project_names,
-    project_path, resolve_classes_file,
+    project_path, remember_project_classes, resolve_classes_file,
 )
 
 app = FastAPI(title="Auto-Labeling Backend")
@@ -44,12 +44,12 @@ app.mount("/review-assets", StaticFiles(directory=WEB_DIR), name="review-assets"
 
 @app.get("/", include_in_schema=False)
 def home():
-    return FileResponse(WEB_DIR / "workspace.html")
+    return FileResponse(WEB_DIR / "workspace.html", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/review", include_in_schema=False)
 def review_page():
-    return FileResponse(WEB_DIR / "index.html")
+    return FileResponse(WEB_DIR / "index.html", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/health")
@@ -186,11 +186,12 @@ def run_pipeline(task_id: str, project: str, classes: list[str], classes_file: s
            "--out-dir", str(project_dir / "ann"),
            "--config", str(PIPELINE_CONFIG)]
     try:
-        result = subprocess.run(cmd, cwd=ROOT, timeout=3600)
+        result = subprocess.run(cmd, cwd=ROOT, timeout=86400)
         if result.returncode != 0:
             TASKS[task_id].status = "failed"
             TASKS[task_id].message = "Ошибка (см. docker compose logs)"
         else:
+            remember_project_classes(project, Path(classes_file))
             TASKS[task_id].status = "done"
             TASKS[task_id].progress = 1.0
             TASKS[task_id].message = "Пайплайн завершен"

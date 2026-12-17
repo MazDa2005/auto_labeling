@@ -27,7 +27,7 @@ import numpy as np
 import yaml
 from PIL import Image, ImageDraw
 
-from config.paths import PIPELINE_CONFIG, default_classes_file
+from config.paths import PIPELINE_CONFIG, default_classes_file, manual_annotation_id
 from pipeline.teachers.pipeline_utils import list_images, merge_new_detections, get_class_names
 
 # 🛡️ Глобальная защита от фрагментации VRAM
@@ -214,7 +214,10 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     images = [
         path for path in images
-        if not any((out_dir / bucket / f"{path.stem}.json").exists() for bucket in ("review", "clean"))
+        if not any(
+            (out_dir / bucket / f"{key}.json").exists()
+            for bucket in ("review", "clean") for key in (path.stem, manual_annotation_id(path.name))
+        )
         and not (out_dir / f"{path.stem}.json").exists()
     ]
     if not images:

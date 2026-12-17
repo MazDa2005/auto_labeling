@@ -17,6 +17,7 @@ import json
 import shutil
 import sys
 from pathlib import Path
+from config.paths import manual_annotation_id
 from tempfile import NamedTemporaryFile
 import os
 
@@ -42,6 +43,7 @@ COMPATIBLE_WITH_PERSON = {
 MUTUALLY_EXCLUSIVE_GROUPS = [
     {"gloves", "welding_gloves"},
     {"mask", "gas_mask", "welding_mask"},
+    {"car", "bus", "truck", "industrial_transport", "railcar"},
 ]
 
 _BUCKET_PRIORITY = {"rejected": 2, "needs_review": 1, "accepted": 0}
@@ -85,14 +87,17 @@ def bbox_area(bbox: list[float]) -> float:
     return max(0, x2 - x1) * max(0, y2 - y1)
 
 def check_detection_level(det: dict, img_w: int, img_h: int) -> tuple[str, str] | None:
-    conf = det.get("confidence")
-    if conf is not None and conf < MIN_CONFIDENCE:
-        return ("rejected", f"низкая уверенность ({conf:.2f} < {MIN_CONFIDENCE})")
-
     img_area = img_w * img_h
     rel_area = bbox_area(det["bbox"]) / img_area if img_area > 0 else 0
     if rel_area < MIN_BBOX_AREA_REL:
         return ("rejected", f"вырожденный bbox (отн.площадь={rel_area*100:.4f}%)")
+
+    conf = det.get("confidence")
+    if conf is not None and conf < MIN_CONFIDENCE:
+        return ("needs_review", f"низкая уверенность детектора ({conf:.2f} < {MIN_CONFIDENCE})")
+
+    if "mask_confidence" in det and not det.get("mask_path"):
+        return ("needs_review", "SAM3 не нашёл маску, согласованную с исходной рамкой")
 
     refine_iou = det.get("refine_iou")
     if refine_iou is not None and refine_iou < LOW_REFINE_IOU:
@@ -409,6 +414,11 @@ def process_annotations(annotations_dir: str, output_dir: str,
                 print(f"[WARN] {json_path.name}: картинка не найдена ({image_path})")
                 totals["skipped"] += 1
                 continue
+
+        manual_name = f"{manual_annotation_id(image_file.name)}.json"
+        if any((out / bucket / manual_name).exists() for bucket in ("review", "clean")):
+            totals["skipped"] += 1
+            continue
 
         try:
             img_w, img_h = get_image_size(data)

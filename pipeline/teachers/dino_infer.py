@@ -14,16 +14,11 @@ import torch
 from PIL import Image
 from transformers import AutoProcessor, AutoModelForZeroShotObjectDetection
 
-from pipeline.teachers.pipeline_utils import list_images, get_primary_prompts, build_reverse_prompt_lookup,iou
+from pipeline.teachers.pipeline_utils import list_images, get_primary_prompts, build_reverse_prompt_lookup, merge_new_detections
 
 def dedup_overlapping(detections: list[dict], iou_threshold: float = 0.6) -> list[dict]:
     """Убирает дубликаты боксов одного класса"""
-    detections = sorted(detections, key=lambda d: d.get("confidence") or 0, reverse=True)
-    kept = []
-    for d in detections:
-        if not any(d["class"] == k["class"] and iou(d["bbox"], k["bbox"]) > iou_threshold for k in kept):
-            kept.append(d)
-    return kept
+    return merge_new_detections([], detections, iou_threshold)
 
 def load_prompts_with_fallback(classes: list[str], classes_file: str) -> dict[str, str]:
     """
@@ -92,11 +87,10 @@ def process_image(model, processor, device, image_path: Path, classes: list[str]
     detections = []
     for box, score, label in zip(results["boxes"], results["scores"], results["text_labels"]):
         x1, y1, x2, y2 = [float(v) for v in box.tolist()]
-        raw_label = label.strip().lower()
+        raw_label = label.strip().lower().replace("_", " ")
         canonical = label_lookup.get(raw_label)
-        if canonical is None:
-            canonical = next((c for phrase, c in label_lookup.items()
-                              if phrase in raw_label or raw_label in phrase), raw_label)
+        if canonical not in classes:
+            continue
         detections.append({
             "class": canonical,
             "bbox": [x1, y1, x2, y2],

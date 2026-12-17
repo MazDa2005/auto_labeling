@@ -3,11 +3,12 @@ import hashlib
 import json
 import math
 import os
+from collections import Counter
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import RLock
 
-from config.paths import project_names, project_path
+from config.paths import manual_annotation_id, project_names, project_path
 
 _IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 _LOCK = RLock()
@@ -51,7 +52,10 @@ class ReviewStore:
         return path
 
     def queue(self, project):
-        root = self.project(project)
+        return self._queue(self.project(project))
+
+    @staticmethod
+    def _queue(root):
         return {
             bucket: [
                 path.stem for path in sorted(_inside(root / "ann" / bucket, root).glob("*.json"))
@@ -59,6 +63,91 @@ class ReviewStore:
             ]
             for bucket in ("review", "clean")
         }
+
+    def _raw_frame(self, root, filename):
+        folder = _inside(root / "frames", root)
+        image = _child(folder, filename)
+        if image.suffix.lower() not in _IMAGE_EXTENSIONS or not image.is_file():
+            raise ReviewError(404, "Кадр не найден")
+        return image
+
+    def all_frames(self, project):
+        root = self.project(project)
+        if not (root / "frames").is_dir():
+            return []
+        folder = _inside(root / "frames", root)
+        images = [
+            path for path in sorted(folder.iterdir())
+            if path.is_file() and not path.is_symlink() and path.suffix.lower() in _IMAGE_EXTENSIONS
+        ]
+        duplicates = Counter(path.stem for path in images)
+        queues = self._queue(root)
+        locations = {frame: bucket for bucket in ("clean", "review") for frame in queues[bucket]}
+        result = []
+        for image in images:
+            manual_id = manual_annotation_id(image.name)
+            frame = manual_id if manual_id in locations else image.stem
+            bucket = locations.get(frame, "raw")
+            if frame == image.stem and bucket != "raw" and duplicates[image.stem] > 1:
+                try:
+                    _, data, _ = self._read(root, frame, bucket)
+                    match = Path(str(data.get("image", "")).replace("\\", "/")).name == image.name
+                except ReviewError:
+                    match = False
+                if not match:
+                    bucket = "raw"
+            result.append({"name": image.name, "id": image.name if bucket == "raw" else frame, "bucket": bucket})
+        return result
+
+    def start_manual(self, project, filename):
+        from PIL import Image, UnidentifiedImageError
+
+        root = self.project(project)
+        image = self._raw_frame(root, filename)
+        manual_id = manual_annotation_id(filename)
+        with _LOCK:
+            for bucket in ("review", "clean"):
+                folder = _inside(root / "ann" / bucket, root)
+                if (folder / f"{manual_id}.json").is_file():
+                    return {"id": manual_id, "bucket": bucket}
+                existing = folder / f"{image.stem}.json"
+                if existing.is_file():
+                    _, data, _ = self._read(root, image.stem, bucket)
+                    stored = Path(str(data.get("image", "")).replace("\\", "/")).name
+                    if stored == filename or not stored:
+                        return {"id": image.stem, "bucket": bucket}
+            try:
+                with Image.open(image) as picture:
+                    width, height = picture.size
+            except (UnidentifiedImageError, OSError) as error:
+                raise ReviewError(422, "Не удалось открыть кадр для разметки") from error
+            folder = _inside(root / "ann" / "review", root)
+            folder.mkdir(parents=True, exist_ok=True)
+            annotation = _child(folder, f"{manual_id}.json")
+            data = self._legacy_annotation(root, image)
+            data.update(image=filename, width=width, height=height, annotation_origin="manual")
+            self._write_annotation(annotation, data)
+            return {"id": manual_id, "bucket": "review"}
+
+    @staticmethod
+    def _legacy_annotation(root, image):
+        path = _child(_inside(root / "ann", root), image.stem + ".json")
+        if not path.is_file() or image.stem.startswith("_"):
+            return {"detections": []}
+        try:
+            data = json.loads(path.read_bytes())
+            if not isinstance(data, dict) or not isinstance(data.get("detections"), list):
+                raise ValueError
+        except ValueError as error:
+            raise ReviewError(422, "Старая аннотация кадра повреждена") from error
+        stored = Path(str(data.get("image", "")).replace("\\", "/")).name
+        if stored and stored != image.name:
+            return {"detections": []}
+        for detection in data["detections"]:
+            if not isinstance(detection, dict):
+                raise ReviewError(422, "Старая аннотация кадра повреждена")
+            detection.setdefault("qc_bucket", "needs_review")
+        return data
 
     def _read(self, project, frame, bucket):
         if bucket not in {"review", "clean"} or frame.startswith("_"):
@@ -78,7 +167,11 @@ class ReviewStore:
         return path, data, hashlib.sha256(raw).hexdigest()
 
     def frame(self, project, frame, bucket):
-        _, data, revision = self._read(self.project(project), frame, bucket)
+        root = self.project(project)
+        if bucket == "raw":
+            self._raw_frame(root, frame)
+            return {"revision": None, "warning": None, "detections": []}
+        _, data, revision = self._read(root, frame, bucket)
         return {
             "revision": revision,
             "warning": data.get("review_warning"),
@@ -91,6 +184,8 @@ class ReviewStore:
 
     def media(self, project, frame, bucket, mask_index=None):
         root = self.project(project)
+        if bucket == "raw" and mask_index is None:
+            return self._raw_frame(root, frame)
         _, data, _ = self._read(root, frame, bucket)
         if mask_index is not None:
             detections = data["detections"]
@@ -99,10 +194,25 @@ class ReviewStore:
             stored = detections[mask_index].get("mask_path")
             if not stored:
                 raise ReviewError(404, "Маска не найдена")
-            name = Path(stored.replace("\\", "/")).name
-            for source in (bucket, "review", "clean"):
-                parent = _inside(root / "ann" / source / "masks", root)
-                candidate = _child(parent, name)
+            stored_path = Path(stored.replace("\\", "/"))
+            annotation_root = root / "ann"
+            parts = stored_path.parts
+            migrated_path = annotation_root.joinpath(*parts[parts.index("ann") + 1:]) if "ann" in parts else None
+            candidates = [
+                stored_path if stored_path.is_absolute() else root / stored_path,
+                annotation_root / stored_path if not stored_path.is_absolute() else stored_path,
+                *(annotation_root / source / "masks" / stored_path.name
+                  for source in dict.fromkeys((bucket, "review", "clean"))),
+                annotation_root / "masks" / stored_path.name,
+                migrated_path,
+            ]
+            for candidate in candidates:
+                if candidate is None:
+                    continue
+                try:
+                    candidate = _inside(candidate, annotation_root)
+                except ReviewError:
+                    continue
                 if candidate.is_file() and candidate.suffix.lower() == ".png":
                     return candidate
             raise ReviewError(404, "Маска не найдена")

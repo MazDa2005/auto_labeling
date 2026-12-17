@@ -148,25 +148,29 @@ class LocateAnythingWorker:
     def parse_boxes_with_refs(answer: str, image_width: int, image_height: int) -> list[dict]:
         boxes = []
         answer = answer.replace('<|im_end|>', '').strip()
-        pattern = r'<ref>(.*?)</ref>\s*<box>(.*?)</box>'
-
+        pattern = r"<ref>(.*?)</ref>|<box>(.*?)</box>"
+        class_name = ""
         for match in re.finditer(pattern, answer, re.DOTALL):
-            class_name = match.group(1).strip()
-            box_str = match.group(2).strip()
-
-            if box_str.lower() == 'none' or not box_str:
+            reference, box_text = match.groups()
+            if reference is not None:
+                class_name = reference.strip()
+                continue
+            if not class_name:
                 continue
 
-            coords = re.findall(r'<(\d+)>', box_str)
-            if len(coords) == 4:
-                x1, y1, x2, y2 = [int(c) for c in coords]
-                boxes.append({
-                    "class": class_name,
-                    "x1": x1 / 1000 * image_width,
-                    "y1": y1 / 1000 * image_height,
-                    "x2": x2 / 1000 * image_width,
-                    "y2": y2 / 1000 * image_height,
-                })
+            coords = re.findall(r"<(\d+)>", box_text)
+            if len(coords) != 4:
+                continue
+            x1, y1, x2, y2 = map(int, coords)
+            if not (0 <= x1 < x2 <= 1000 and 0 <= y1 < y2 <= 1000):
+                continue
+            boxes.append({
+                "class": class_name,
+                "x1": x1 / 1000 * image_width,
+                "y1": y1 / 1000 * image_height,
+                "x2": x2 / 1000 * image_width,
+                "y2": y2 / 1000 * image_height,
+            })
 
         return boxes
 

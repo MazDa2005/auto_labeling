@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Проверка разметки</title>
-  <link rel="stylesheet" href="/review-assets/review.css">
-  <script type="module" src="/review-assets/review.js"></script>
+  <link rel="stylesheet" href="/review-assets/review.css?v=all-frames-1">
+  <script type="module" src="/review-assets/review.js?v=review-overlaps-autosave-1"></script>
 </head>
 <body>
   <header class="topbar"><a href="/review">Авторазметка</a><span>Проверка кадров</span></header>
@@ -18,21 +18,35 @@
     <section class="workspace" aria-label="Кадр и детекции">
       <article class="viewer">
         <div class="toolbar">
-          <div class="segmented"><button id="review" aria-pressed="true">На проверке</button><button id="clean" aria-pressed="false">Проверенные</button></div>
+          <div class="segmented"><button id="review" aria-pressed="true">На проверке</button><button id="clean" aria-pressed="false">Проверенные</button><button id="all" aria-pressed="false">Все кадры</button></div>
+          <label id="reason-wrap">Причина проверки
+            <select id="reason-filter"><option value="">Все причины</option></select>
+          </label>
           <label><input id="boxes" type="checkbox" checked> Рамки</label>
-          <label><input id="masks" type="checkbox"> Маски</label>
+          <label><input id="masks" type="checkbox" checked> Маски</label>
+          <div class="zoom-tools" aria-label="Масштаб кадра">
+            <button id="zoom-out" type="button" aria-label="Уменьшить масштаб">−</button>
+            <button id="zoom-fit" type="button" title="Вписать кадр целиком" aria-label="Вписать кадр целиком">100%</button>
+            <button id="zoom-in" type="button" aria-label="Увеличить масштаб">+</button>
+            <button id="pan-tool" type="button" aria-pressed="false" title="Перемещать увеличенный кадр мышью">Рука</button>
+          </div>
         </div>
-        <div class="viewport">
+        <form id="frame-search" class="frame-search" role="search" hidden>
+          <label for="frame-query">Имя кадра</label>
+          <input id="frame-query" type="search" placeholder="Например, frame_001" required>
+          <button type="submit">Найти</button>
+        </form>
+        <div id="viewport" class="viewport" tabindex="0" aria-label="Кадр. Колесо меняет масштаб, средняя кнопка перемещает изображение.">
           <p id="empty">Выберите проект</p>
           <div id="image-stage" hidden>
-            <img id="image" alt="Исходный кадр">
-            <div id="mask-layer" aria-hidden="true"></div>
-            <svg id="overlay" aria-label="Рамки объектов"></svg>
+            <img id="image" alt="Исходный кадр" draggable="false">
+            <canvas id="mask-layer" aria-hidden="true"></canvas>
+            <svg id="overlay" aria-label="Рамки и контуры объектов"></svg>
           </div>
         </div>
         <div class="toolbar navigation">
           <button id="prev" aria-label="Предыдущий кадр">← Назад</button>
-          <span id="position"></span>
+          <span id="position"></span><span id="mask-status" role="status"></span>
           <button id="next" aria-label="Следующий кадр">Далее →</button>
         </div>
       </article>
@@ -43,7 +57,7 @@
           <button id="add">+ Рамка</button>
           <button id="add-polygon">+ Контур</button>
           <button id="edit-clean" hidden>Редактировать проверенный кадр</button>
-          <button id="close-polygon" hidden>Замкнуть контур</button>
+          <button id="close-polygon" aria-keyshortcuts="N" hidden>Замкнуть контур · N</button>
           <button id="undo-point" hidden>Убрать точку</button>
           <button id="cancel-draw" hidden>Отменить рисование</button>
         </div>

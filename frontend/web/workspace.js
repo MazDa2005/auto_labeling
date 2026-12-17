@@ -67,6 +67,81 @@ const weights = (models, name = "weights", label = "Модель") =>
     field(name, label, {choices: models.map(item => [item.path, item.name])});
 const datasetProjects = projects => projects.filter(p => p.dataset);
 
+function projectChecklist(projects, title, caption) {
+    const picker = element("fieldset", null, {className: "project-picker"});
+    const legend = element("legend", title);
+    const search = element("input", null, {type: "search", placeholder: "Поиск по названию"});
+    search.setAttribute("aria-label", "Поиск проектов по названию");
+    const clear = element("button", "Снять выбор", {type: "button", disabled: true});
+    const filters = element("div", null, {className: "project-filters"});
+    filters.append(search, clear);
+
+    const list = element("div", null, {className: "project-options"});
+    const summary = element("div", null, {className: "project-summary"});
+    const count = element("p", null, {className: "project-count"});
+    count.setAttribute("role", "status");
+    const tags = element("ul", null, {className: "project-tags"});
+    const empty = element("p", "", {className: "project-empty", hidden: true});
+    const rows = projects.map(project => {
+        const input = element("input", null, {type: "checkbox", name: "projects", value: project.name});
+        const row = element("label", null, {className: "project-option"});
+        const title = element("span", project.name, {className: "project-name"});
+        row.append(input, title);
+        const description = caption?.(project);
+        if (description) row.append(element("small", description, {className: "project-detail"}));
+        list.append(row);
+        return {input, row, name: project.name};
+    });
+
+    function filter() {
+        const query = search.value.trim().toLocaleLowerCase();
+        let visible = 0;
+        for (const {row, name} of rows) {
+            row.hidden = !name.toLocaleLowerCase().includes(query);
+            if (!row.hidden) visible++;
+        }
+        empty.hidden = visible > 0;
+        empty.textContent = rows.length ? "Проекты не найдены" : "Нет доступных проектов";
+    }
+
+    function updateSummary() {
+        const selected = rows.filter(({input}) => input.checked);
+        count.textContent = selected.length < 2
+            ? `Выбрано: ${selected.length} · минимум 2`
+            : `Выбрано: ${selected.length}`;
+        clear.disabled = selected.length === 0;
+        tags.replaceChildren(...selected.map(({name, input}) => {
+            const item = element("li");
+            const remove = element("button", name + " ×", {type: "button", className: "project-tag"});
+            remove.setAttribute("aria-label", "Убрать проект " + name);
+            remove.onclick = () => {
+                input.checked = false;
+                input.dispatchEvent(new Event("change", {bubbles: true}));
+                search.focus();
+            };
+            item.append(remove);
+            return item;
+        }));
+    }
+
+    search.addEventListener("input", filter);
+    search.addEventListener("keydown", event => {
+        if (event.key === "Enter") event.preventDefault();
+    });
+    picker.addEventListener("change", updateSummary);
+    clear.onclick = () => {
+        for (const {input} of rows) input.checked = false;
+        picker.dispatchEvent(new Event("change", {bubbles: true}));
+        search.focus();
+    };
+    list.append(empty);
+    summary.append(count, tags);
+    picker.append(legend, filters, list, summary);
+    filter();
+    updateSummary();
+    return picker;
+}
+
 function formPanel(container, label, fields, submit) {
     const form = element("form");
     const result = element("div", null, {className: "result"});
@@ -75,9 +150,19 @@ function formPanel(container, label, fields, submit) {
     const button = element("button", label, {type: "submit", className: "primary"});
     form.append(...fields, button);
     container.append(form, message, result);
+    const projectPicker = form.querySelector(".project-picker");
+    const selectionReady = () => !projectPicker || projectPicker.querySelectorAll("input[name=projects]:checked").length >= 2;
+    let submitting = false;
+    const updateSubmit = () => { button.disabled = submitting || !selectionReady(); };
+    if (projectPicker) {
+        projectPicker.addEventListener("change", updateSubmit);
+        updateSubmit();
+    }
     form.addEventListener("submit", async event => {
         event.preventDefault();
-        button.disabled = true;
+        if (submitting || !selectionReady()) return;
+        submitting = true;
+        updateSubmit();
         message.classList.remove("error");
         message.textContent = "";
         result.replaceChildren();
@@ -88,7 +173,8 @@ function formPanel(container, label, fields, submit) {
             message.textContent = error.message;
             message.classList.add("error");
         } finally {
-            button.disabled = false;
+            submitting = false;
+            updateSubmit();
         }
     });
     return form;
@@ -169,7 +255,7 @@ function reviewPage(container, spotCheck) {
     const frame = element("iframe", null, {className: "review-frame", title: spotCheck ? "Выборочный контроль" : "Проверка кадров"});
     const show = percent => {
         if (demo) frame.srcdoc = window.workspaceDemo.review(spotCheck, percent);
-        else frame.src = "/review?embedded=1" + (spotCheck ? "&spot=" + percent : "");
+        else frame.src = "/review?embedded=1&v=all-frames-1" + (spotCheck ? "&spot=" + percent : "");
     };
     if (spotCheck) {
         const form = element("form");
@@ -279,18 +365,17 @@ const pageRenderers = {
     async "merge-projects"(container, projects) {
         const files = await request(workspace("/classes"));
         formPanel(container, "Объединить проекты", [
-            field("projects", "Проекты-группы", {choices: projects.map(p => p.name), multiple: true, required: true}),
+            projectChecklist(projects, "Проекты-группы", project => `Проверено: ${project.clean ?? 0}`),
             field("output_project", "Имя нового проекта", {value: "merged_groups"}),
             field("classes_file", "Конфиг классов", {choices: [["", "Собрать автоматически"], ...files.filter(f => !f.error).map(f => [f.path, f.name])], required: false}),
         ], (data, context) => {
-            if (data.getAll("projects").length < 2) throw new Error("Выберите минимум два проекта");
             return task("/merge-projects", {projects: data.getAll("projects"), output_project: data.get("output_project"),
                 classes_file: data.get("classes_file") || null}, context);
         });
     },
     async "merge-datasets"(container, projects) {
         formPanel(container, "Объединить датасеты", [
-            field("projects", "Исходные датасеты", {choices: datasetProjects(projects).map(p => p.name), multiple: true, required: true}),
+            projectChecklist(datasetProjects(projects), "Исходные датасеты"),
             field("output_project", "Имя нового проекта", {value: "merged_dataset"}),
             number("val_ratio", "Доля валидации", .2, .05, .6, .05), number("test_ratio", "Доля теста", 0, 0, .35, .05),
         ], async (data, context) => {

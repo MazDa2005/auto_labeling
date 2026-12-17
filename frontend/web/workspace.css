@@ -9,11 +9,11 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
-.shell { min-height: 100vh; display: grid; grid-template-columns: 17.25rem minmax(0, 1fr); }
-.sidebar { background: var(--sidebar); padding: 1.7rem 1rem; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
-.brand { display: block; color: inherit; margin: 0 .45rem 1.35rem; font-size: 1.35rem; font-weight: 720; text-decoration: none; }
-nav h2 { color: var(--muted); font-size: .79rem; letter-spacing: .03em; margin: 1.15rem .5rem .3rem; }
-nav a { display: block; text-decoration: none; color: inherit; border-radius: .45rem; padding: .43rem .55rem; margin: .12rem 0; }
+.shell { min-height: 100vh; display: grid; grid-template-columns: 12.75rem minmax(0, 1fr); }
+.sidebar { background: var(--sidebar); padding: 1.25rem .7rem; font-size: .82rem; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+.brand { display: block; color: inherit; margin: 0 .45rem 1rem; font-size: 1.06rem; font-weight: 720; text-decoration: none; }
+nav h2 { color: var(--muted); font-size: .72rem; letter-spacing: .03em; margin: 1.15rem .5rem .3rem; }
+nav a { display: block; text-decoration: none; color: inherit; border-radius: .45rem; padding: .35rem .5rem; margin: .08rem 0; }
 nav a:hover, nav a[aria-current="page"] { background: #e0e3ec; }
 nav a[aria-current="page"] { font-weight: 660; box-shadow: inset 3px 0 var(--primary); }
 main { width: min(100%, 80rem); padding: 3rem clamp(1rem, 3.5vw, 3.25rem); }
@@ -45,7 +45,8 @@ table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: .5rem; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 th { background: var(--sidebar); }
 img, video { max-width: 100%; max-height: 55vh; }
-.review-frame { width: 100%; min-height: 46rem; border: 1px solid var(--border); border-radius: .5rem; }
+main:has(.review-frame) { width: 100%; padding: 1rem clamp(.55rem, 1.3vw, 1.3rem); }
+.review-frame { display: block; width: 100%; height: max(42rem, calc(100dvh - 5.5rem)); border: 1px solid var(--border); border-radius: .5rem; }
 fieldset { border: 1px solid var(--border); border-radius: .45rem; margin: 0 0 1rem; padding: .75rem; }
 @media (max-width: 760px) {
     .shell { display: block; }
@@ -53,4 +54,28 @@ fieldset { border: 1px solid var(--border); border-radius: .45rem; margin: 0 0 1
     nav a, nav h2 { display: inline-block; margin: .15rem; }
     main { padding: .95rem; }
     form { grid-template-columns: 1fr; }
+}
+
+.project-picker { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 3fr) minmax(10rem, 2fr); align-items: start; gap: .55rem .85rem; min-width: 0; margin: 0; }
+.project-picker legend { padding: 0 .28rem; font-size: .92rem; font-weight: 650; }
+.project-filters { display: flex; grid-column: 1 / -1; gap: .55rem; }
+.project-filters input { min-width: 4rem; }
+.project-filters button { flex: 0 0 auto; }
+.project-options { max-height: 15rem; overflow: auto; border: 1px solid var(--border); border-radius: .45rem; }
+.project-options .project-option { display: flex; gap: .5rem; padding: .48rem .6rem; cursor: pointer; }
+.project-options .project-option + .project-option { border-top: 1px solid var(--border); }
+.project-options .project-option[hidden], .project-empty[hidden] { display: none; }
+.project-option:hover { background: var(--sidebar); }
+.project-option:has(input:checked) { background: #fff0ef; }
+.project-option input { margin: 0; accent-color: var(--primary); }
+.project-name { min-width: 0; overflow-wrap: anywhere; }
+.project-detail { margin-left: auto; flex: 0 0 auto; color: var(--muted); font-size: .78rem; }
+.project-empty { margin: 0; padding: .65rem; color: var(--muted); }
+.project-count { font-size: .88rem; font-weight: 650; margin: .25rem 0 .5rem; }
+.project-tags { display: flex; flex-wrap: wrap; gap: .35rem; max-height: 12rem; overflow: auto; list-style: none; margin: 0; padding: 0; }
+.project-tags li { min-width: 0; max-width: 100%; }
+.project-tag { max-width: 100%; overflow-wrap: anywhere; background: var(--sidebar); padding: .24rem .45rem; font-size: .82rem; }
+@media (max-width: 600px) {
+    .project-picker { grid-template-columns: minmax(0, 1fr); }
+    .project-detail { flex: 0 1 auto; }
 }

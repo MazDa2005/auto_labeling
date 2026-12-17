@@ -50,7 +50,21 @@ def classes(project: str | None = None):
         except (ValueError, OSError) as error:
             result.append({"path": file, "name": path.name, "error": str(error), "classes": []})
         else:
-            result.append({"path": file, "name": path.name, "classes": [record["name"] for record in records]})
+            result.append({
+                "path": file, "name": path.name, "classes": [record["name"] for record in records],
+                "colors": {record["name"]: record["color"] for record in records if isinstance(record.get("color"), str)},
+            })
+    if project and result:
+        dataset_yaml = validate(project_path, project) / "dataset_yolo" / "data.yaml"
+        if dataset_yaml.is_file():
+            import yaml
+
+            try:
+                data = yaml.safe_load(dataset_yaml.read_text(encoding="utf-8-sig"))
+            except (OSError, ValueError, yaml.YAMLError):
+                data = None
+            if isinstance(data, dict) and isinstance(data.get("colors"), dict):
+                result[0]["colors"] = {**data["colors"], **result[0].get("colors", {})}
     return result
 
 

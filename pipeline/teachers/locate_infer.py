@@ -68,15 +68,10 @@ def process_image_chunk(
 
     detections = []
     for b in boxes:
-        raw_label = b["class"].lower().strip()
+        raw_label = b["class"].lower().strip().replace("_", " ")
         canonical = label_lookup.get(raw_label)
-
-        if canonical is None:
-            canonical = next(
-                (c for phrase, c in label_lookup.items()
-                 if phrase in raw_label or raw_label in phrase),
-                b["class"]
-            )
+        if canonical not in classes_chunk:
+            continue
 
         detections.append({
             "class": canonical,

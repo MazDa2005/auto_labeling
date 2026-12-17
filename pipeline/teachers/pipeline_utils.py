@@ -31,15 +31,16 @@ def iou(box_a, box_b) -> float:
 
 
 def merge_new_detections(existing: list[dict], new: list[dict], iou_threshold: float = 0.5) -> list[dict]:
-    """Проверяет на дубликаты детекции разных моделей"""
-    merged = list(existing)
-    for d in new:
-        is_dup = any(
-            e["class"] == d["class"] and iou(e["bbox"], d["bbox"]) > iou_threshold
-            for e in existing
-        )
-        if not is_dup:
-            merged.append(d)
+    """Prefer scored detections and keep nearby people with distinct boxes."""
+    candidates = sorted(existing + new, key=lambda d: d.get("confidence") or 0, reverse=True)
+    merged = []
+    for detection in candidates:
+        label = detection["class"]
+        threshold = max(iou_threshold, 0.75) if label == "person" else iou_threshold
+        if any(other["class"] == label and iou(other["bbox"], detection["bbox"]) > threshold
+               for other in merged):
+            continue
+        merged.append(detection)
     return merged
 
 
@@ -50,10 +51,13 @@ def mask_to_bbox(mask):
     return [float(xs.min()), float(ys.min()), float(xs.max()), float(ys.max())]
 
 
-def save_mask_png(mask, out_path: str):
+def save_mask_png(mask, out_path: str, size: tuple[int, int] | None = None):
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     binary = (mask > 0.5).astype(np.uint8) * 255
-    Image.fromarray(binary, mode="L").save(out_path)
+    image = Image.fromarray(binary, mode="L")
+    if size is not None and image.size != size:
+        image = image.resize(size, Image.Resampling.NEAREST)
+    image.save(out_path)
 
 def load_classes_with_prompts(classes_file: str = "classes.json") -> list[dict]:
     """Читает classes.json целиком, возвращает список классов (отсортирован по index)."""
@@ -81,8 +85,15 @@ def get_all_prompts(classes_file: str = "classes.json") -> dict[str, list[str]]:
 
 def build_reverse_prompt_lookup(classes_file: str = "classes.json") -> dict[str, str]:
     """Нужно, чтобы сопоставить текстовый ответ модели обратно с каноническим именем из classes.json"""
+    classes = load_classes_with_prompts(classes_file)
     lookup = {}
-    for c in load_classes_with_prompts(classes_file):
-        primary = c["prompts"][0].lower().strip()
-        lookup[primary] = c["name"]
+    ambiguous = set()
+    for record in classes:
+        for prompt in record["prompts"]:
+            key = prompt.lower().strip().replace("_", " ")
+            if key in lookup and lookup[key] != record["name"]:
+                ambiguous.add(key)
+            lookup[key] = record["name"]
+    lookup = {key: value for key, value in lookup.items() if key not in ambiguous}
+    lookup.update({c["name"].lower().replace("_", " "): c["name"] for c in classes})
     return lookup

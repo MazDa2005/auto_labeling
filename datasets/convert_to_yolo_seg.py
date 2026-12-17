@@ -191,7 +191,7 @@ def process_split(
             if line:
                 lines.append(line)
 
-        stem = img_path.stem
+        stem = json_path.stem if data.get("annotation_origin") == "manual" else img_path.stem
         label_path = labels_out / f"{stem}.txt"
         if label_path.exists():
             raise ValueError(f"Дублирующееся имя кадра в {split_name}: {stem}")
